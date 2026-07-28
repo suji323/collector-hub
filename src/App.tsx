@@ -87,11 +87,18 @@ function App() {
     return filtered;
   }, [collectionFilter, collectionItems, collectionSearch, collectionSort]);
 
-  const addToCollection = (item: MarketplaceItem) => {
-    const exists = collectionItems.some((collectionItem) => collectionItem.title === item.title);
-    if (exists) {
-      setToast('This item is already in your collection.');
-      return;
+  const addCollectionEntry = (item: MarketplaceItem, collection: CollectionCategory) => {
+    const existingEntry = collectionItems.find((collectionItem) => collectionItem.title === item.title);
+
+    if (existingEntry?.collection === collection) {
+      setToast(`This item is already in your ${collection} collection.`);
+      return false;
+    }
+
+    if (existingEntry) {
+      setCollectionItems((current) =>
+        current.filter((collectionItem) => !(collectionItem.title === item.title && collectionItem.collection === existingEntry.collection))
+      );
     }
 
     const newItem: CollectionItem = {
@@ -101,17 +108,32 @@ function App() {
       image: item.image,
       addedAt: new Date().toISOString().slice(0, 10),
       estimatedValue: Math.round(item.price * 1.1),
-      collection: 'Owned',
+      collection,
     };
 
     setCollectionItems((current) => [newItem, ...current]);
-    setToast(`${item.title} was added to your Owned collection.`);
+    return true;
+  };
+
+  const addToCollection = (item: MarketplaceItem) => {
+    const added = addCollectionEntry(item, 'Owned');
+    if (added) {
+      setToast(`${item.title} was added to your Owned collection.`);
+    }
   };
 
   const toggleWishlist = (item: MarketplaceItem) => {
-    if (wishlist.includes(item.id)) {
+    const isWishlisted = wishlist.includes(item.id);
+
+    if (isWishlisted) {
       setWishlist((current) => current.filter((value) => value !== item.id));
+      setCollectionItems((current) => current.filter((collectionItem) => !(collectionItem.title === item.title && collectionItem.collection === 'Wishlist')));
       setToast(`${item.title} was removed from your wishlist.`);
+      return;
+    }
+
+    const added = addCollectionEntry(item, 'Wishlist');
+    if (!added) {
       return;
     }
 
@@ -134,14 +156,34 @@ function App() {
   };
 
   const moveCollectionItem = (itemId: number, nextCollection: CollectionCategory) => {
+    const itemToMove = collectionItems.find((item) => item.id === itemId);
+    const marketplaceMatch = marketplaceItems.find((marketplaceItem) => marketplaceItem.title === itemToMove?.title);
+
     setCollectionItems((current) =>
       current.map((item) => (item.id === itemId ? { ...item, collection: nextCollection } : item))
     );
+
+    if (marketplaceMatch) {
+      if (nextCollection === 'Wishlist') {
+        setWishlist((current) => (current.includes(marketplaceMatch.id) ? current : [...current, marketplaceMatch.id]));
+      } else {
+        setWishlist((current) => current.filter((value) => value !== marketplaceMatch.id));
+      }
+    }
+
     setToast('Collection updated.');
   };
 
   const removeCollectionItem = (itemId: number) => {
+    const itemToRemove = collectionItems.find((item) => item.id === itemId);
+    const marketplaceMatch = marketplaceItems.find((marketplaceItem) => marketplaceItem.title === itemToRemove?.title);
+
     setCollectionItems((current) => current.filter((item) => item.id !== itemId));
+
+    if (itemToRemove?.collection === 'Wishlist' && marketplaceMatch) {
+      setWishlist((current) => current.filter((value) => value !== marketplaceMatch.id));
+    }
+
     setToast('Item removed from your collection.');
   };
 
@@ -303,7 +345,9 @@ function MarketplacePage({
           <div className="card-grid">
             {items.map((item) => (
               <article className="card" key={item.id}>
-                <img src={item.image} alt={item.title} />
+                <div className="image-frame">
+                  <img src={item.image} alt={item.title} />
+                </div>
                 <div className="card-body">
                   <div className="card-topline">
                     <span className="pill">{item.category}</span>
@@ -381,7 +425,9 @@ function CommunityPage({ posts, search, setSearch, category, setCategory, onLike
                     <p className="muted">{post.title}</p>
                   </div>
                 </div>
-                <img src={post.image} alt={post.title} />
+                <div className="image-frame">
+                  <img src={post.image} alt={post.title} />
+                </div>
                 <div className="card-body">
                   <p>{post.caption}</p>
                   <div className="meta-row">
@@ -451,7 +497,9 @@ function CollectionPage({ items, search, setSearch, filter, setFilter, sort, set
           <div className="collection-list">
             {items.map((item) => (
               <article className="collection-card" key={item.id}>
-                <img src={item.image} alt={item.title} />
+                <div className="image-frame">
+                  <img src={item.image} alt={item.title} />
+                </div>
                 <div className="card-body">
                   <div className="card-topline">
                     <span className="pill">{item.collection}</span>
